@@ -37,6 +37,8 @@ function el(tag, props = {}, ...filhos) {
 }
 
 const cartao = (...f) => el("section", { class: "cartao" }, ...f);
+const lista = (...f) => el("section", { class: "cartao lista" }, ...f);
+const ESTADOS = { C: "presente", F: "falta", J: "falta justificada" };
 const botao = (texto, onclick, classe = "") => el("button", { type: "button", class: classe, onclick }, texto);
 const br = (dia) => (dia ? dia.split("-").reverse().slice(0, 2).join("/") : "");
 const dataAtual = () => new Date(`${tela.data}T12:00`);
@@ -72,7 +74,7 @@ async function copiar(texto) {
 }
 
 function seletorHa(aula) {
-  return el("div", { class: "fichas" }, [1, 2, 3, 4].map((n) =>
+  return el("div", { class: "segmentos", role: "group", "aria-label": "Aulas neste dia" }, [1, 2, 3, 4].map((n) =>
     botao(`${n} aula${n > 1 ? "s" : ""}`, () => {
       // falta não pode passar do número de aulas do dia
       const faltas = Object.fromEntries(Object.entries(aula.faltas).map(([a, f]) => [a, Math.min(parseInt(f), n) + f.slice(-1)]));
@@ -94,12 +96,15 @@ function telaChamada() {
         mudarAula({ faltas: {}, chamada: true });
         desenhar();
       }, "principal"),
-      el("p", { class: "leve" }, aula.chamada ? `Chamada feita · ${faltas.length} com falta` : "Chamada ainda não feita")),
-    cartao(nomes.map((nome, i) => {
+      aula.chamada
+        ? el("p", { class: "placar" }, el("b", {}, String(nomes.length - faltas.length)), `de ${nomes.length} presentes`)
+        : el("p", { class: "leve" }, "Chamada ainda não feita. Toque num aluno: C presente, F falta, J justificada.")),
+    lista(nomes.map((nome, i) => {
       const estado = aula.faltas[nome] || "C";
       return el("button", {
-        type: "button", class: "linha",
+        type: "button", class: "linha", "aria-label": `${nome}: ${ESTADOS[estado.slice(-1)]} (${estado})`,
         onclick: () => {
+          navigator.vibrate?.(8);
           const novo = L.ciclo(estado, aula.ha);
           const f = { ...aula.faltas, [nome]: novo };
           if (novo === "C") delete f[nome];
@@ -124,6 +129,7 @@ function telaAula() {
   campo.value = aula.texto;
   const doCofre = D.ultimas[tela.turma];
   return [
+    ...avisos(),
     cartao(el("h2", {}, "Descrição da aula"), seletorHa(aula), campo,
       botao("Copiar descrição", () => copiar(campo.value.trim()), "principal")),
     antes.length
@@ -147,8 +153,8 @@ function telaNotas() {
         salvar();
         desenhar();
       }, "principal")),
-    minhas.length ? cartao(minhas.map((a) => el("button", { type: "button", class: "linha", onclick: () => { tela.aval = a.id; desenhar(); } },
-      el("span", { class: "num" }, br(a.data)),
+    minhas.length ? lista(minhas.map((a) => el("button", { type: "button", class: "linha", onclick: () => { tela.aval = a.id; desenhar(); } },
+      el("span", { class: "quando" }, br(a.data)),
       el("span", { class: "nome" }, `${a.codigo}${a.assunto ? " · " + a.assunto : ""}`),
       el("span", { class: "leve" }, `${Object.keys(a.notas).length}/${alunos().length}`)))) : null,
   ];
@@ -158,7 +164,7 @@ function telaLancar(aval) {
   return [
     cartao(el("h2", {}, `${aval.codigo} · ${br(aval.data)}`), el("p", { class: "leve" }, aval.assunto || "sem assunto"),
       botao("‹ Voltar", () => { tela.aval = null; desenhar(); }, "solto")),
-    cartao(alunos().map((nome) => {
+    lista(alunos().map((nome) => {
       const campo = el("input", { class: "nota", inputmode: "decimal", value: aval.notas[nome] || "", "aria-label": `Nota de ${nome}`,
         onchange: (e) => {
           const v = L.lerNota(e.target.value);
@@ -251,8 +257,8 @@ async function abrirArquivo(e) {
 }
 
 function telaMais() {
-  const lista = el("textarea", { rows: 8, placeholder: "Cole a lista, um nome por linha" });
-  lista.value = alunos().join("\n");
+  const nomes = el("textarea", { rows: 8, placeholder: "Cole a lista, um nome por linha" });
+  nomes.value = alunos().join("\n");
   const turma = el("input", { placeholder: "Nova turma, ex.: 701 (Cidade)" });
   const lembrete = el("input", { placeholder: "Lembrete: prova, atividade…" });
   const quando = el("input", { type: "date" });
@@ -266,11 +272,11 @@ function telaMais() {
         desenhar();
       }, "principal"),
       lembretes.map((l) => el("button", { type: "button", class: "linha" + (l.feito ? " feito" : ""), onclick: () => { l.feito = !l.feito; salvar(); desenhar(); } },
-        el("span", { class: "num" }, br(l.data) || "—"), el("span", { class: "nome" }, l.texto), el("span", { class: "leve" }, l.turma || ""))),
+        el("span", { class: "quando" }, br(l.data) || "—"), el("span", { class: "nome" }, l.texto), el("span", { class: "leve" }, l.turma || ""))),
       lembretes.some((l) => l.feito) ? botao("Apagar os feitos", () => { D.lembretes = D.lembretes.filter((l) => !l.feito); salvar(); desenhar(); }, "solto perigo") : null),
-    tela.turma ? cartao(el("h2", {}, `Alunos · ${tela.turma}`), lista,
+    tela.turma ? cartao(el("h2", {}, `Alunos · ${tela.turma}`), nomes,
       botao("Salvar lista", () => {
-        D.turmas[tela.turma] = { alunos: L.lerNomes(lista.value) };
+        D.turmas[tela.turma] = { alunos: L.lerNomes(nomes.value) };
         salvar();
         avisar(`${D.turmas[tela.turma].alunos.length} alunos salvos.`);
         desenhar();
@@ -300,12 +306,64 @@ function ir(aba) {
   scrollTo(0, 0);
 }
 
+function pintarTempo() {
+  const agora = new Date();
+  const b = L.proximaAula(D.horarios, agora);
+  const turma = b?.turma.split(" ")[0];
+  const emAula = b && b.falta !== null;
+  const quando = !b ? "sem aulas no calendário"
+    : emAula ? `para acabar · ${turma}`
+    : `${b.dia === L.iso(agora) ? "começa hoje" : `em ${br(b.dia)}`} · ${turma}`;
+  const barra = el("i", {});
+  barra.style.width = `${(b?.fracao || 0) * 100}%`;
+  $("#tempo").replaceChildren(el("b", {}, emAula ? `${b.falta} min` : b?.ini || "—"), el("span", {}, quando), el("div", {}, barra));
+}
+
+// Na aba Aula: bilhetes a receber desta turma e os dois próximos lembretes
+function avisos() {
+  const hoje = L.iso(new Date());
+  const abertas = D.ocorrencias.filter((o) => o.turma === tela.turma && !o.recebido && o.devolver);
+  const atrasadas = abertas.filter((o) => o.devolver < hoje).length;
+  const proximos = D.lembretes.filter((l) => !l.feito && (!l.turma || l.turma === tela.turma))
+    .sort((a, b) => (a.data || "9").localeCompare(b.data || "9")).slice(0, 2);
+  return [
+    abertas.length ? botao(`${abertas.length} a receber assinado${atrasadas ? ` · ${atrasadas} em atraso` : ""}`,
+      () => ir("ocorrencias"), `aviso ${atrasadas ? "atrasado" : "pendente"}`) : null,
+    ...proximos.map((l) => botao(`${l.texto}${l.data ? " · " + br(l.data) : ""}`, () => ir("mais"), "aviso")),
+  ];
+}
+
+function cabecalho() {
+  const cidade = tela.turma?.match(/\((.*)\)/)?.[1];
+  const escola = (D.horarios?.escolas || []).find((e) => e.cidade === cidade);
+  $("#sub").textContent = escola?.nome || "";
+  pintarTempo();
+  const hora = new Date().toTimeString().slice(0, 5);
+  const hoje = tela.data === L.iso(new Date());
+  const blocos = L.blocos(D.horarios, dataAtual());
+  $("#aulas").replaceChildren(...blocos.map((b) => {
+    const a = D.aulas[`${b.turma}|${tela.data}`];
+    const situacao = a?.chamada && a.texto ? "pronta ✓" : hoje && b.ini <= hora && hora < b.fim ? "agora" : b.ini;
+    return el("button", { type: "button", class: b.turma === tela.turma ? "ligada" : "", "aria-label": `${b.turma}, ${b.ini}, ${situacao}`,
+      onclick: () => { tela.turma = b.turma; tela.aval = null; desenhar(); } },
+      b.turma.split(" ")[0], el("span", {}, situacao));
+  }));
+}
+
+function mudarDia(passo) {
+  const d = dataAtual();
+  d.setDate(d.getDate() + passo);
+  tela.data = L.iso(d);
+  desenhar();
+}
+
 function desenhar() {
   const turmas = L.listaTurmas(D);
   if (!turmas.includes(tela.turma)) tela.turma = turmas[0] || null;
   $("#turma").replaceChildren(...turmas.map((t) => el("option", { value: t, selected: t === tela.turma }, t)));
   $("#turma").hidden = !turmas.length;
   $("#data").value = tela.data;
+  cabecalho();
   const semTurma = !tela.turma && tela.aba !== "mais";
   const corpo = semTurma
     ? cartao(el("h2", {}, "Para começar"), el("p", {}, "Carregue o arquivo de horário ou crie uma turma."), botao("Abrir Mais", () => ir("mais"), "principal"))
@@ -315,8 +373,11 @@ function desenhar() {
 }
 
 $("#turma").onchange = (e) => { tela.turma = e.target.value; tela.aval = null; desenhar(); };
+$("#antes").onclick = () => mudarDia(-1);
+$("#depois").onclick = () => mudarDia(1);
 $("#data").onchange = (e) => { if (e.target.value) tela.data = e.target.value; desenhar(); };
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => ir(b.dataset.aba);
 navigator.storage?.persist?.();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 desenhar();
+setInterval(pintarTempo, 30000);

@@ -54,6 +54,24 @@
     return b ? b.turma : null;
   }
 
+  // Cartão do topo: quanto falta da aula em andamento, ou quando é a próxima
+  const emMinutos = (hora) => +hora.slice(0, 2) * 60 + +hora.slice(3);
+  function proximaAula(h, agora) {
+    const hora = agora.toTimeString().slice(0, 5);
+    for (let n = 0; n < 60; n++) {
+      const dia = new Date(agora);
+      dia.setDate(dia.getDate() + n);
+      const b = blocos(h, dia).find((x) => n || x.fim > hora);
+      if (!b) continue;
+      if (!n && b.ini <= hora) {
+        const falta = emMinutos(b.fim) - emMinutos(hora);
+        return { ...b, dia: iso(dia), falta, fracao: 1 - falta / (emMinutos(b.fim) - emMinutos(b.ini)) };
+      }
+      return { ...b, dia: iso(dia), falta: null, fracao: 0 };
+    }
+    return null;
+  }
+
   // Quantas aulas (h/a) a turma tem nessa data
   function haNoDia(h, turma, data) {
     if (!h) return 0;
@@ -83,7 +101,7 @@
     throw new Error("Este arquivo não é do Diário de bolso.");
   }
 
-  const api = { vazio, iso, ciclo, lerNomes, lerNota, blocos, turmaAgora, haNoDia, listaTurmas, importar };
+  const api = { vazio, iso, ciclo, lerNomes, lerNota, blocos, turmaAgora, proximaAula, haNoDia, listaTurmas, importar };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.L = api;
 })(this);
